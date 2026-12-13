@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wasif’s Gambit</title>
+<meta name="claude:search" content="A chess game and trainer. Play a built-in engine or a friend on one device, review games move by move, and practise openings and puzzles. Green, walnut and gold chess club look.">
+<style>
+:root{--bg:#0f2a20;--card:#173a2c;--wal:#3b2418;--ink:#f3ead6;--gold:#d4af5a;--l:#e8d8b4;--d:#7a5236}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,serif;padding-bottom:70px}nav{padding-bottom:env(safe-area-inset-bottom,0px)}dialog{background:var(--card);color:var(--ink);border:1px solid var(--gold);border-radius:10px;text-align:center}
+header{padding:12px 16px;border-bottom:2px solid var(--gold);background:var(--wal);font-size:22px;color:var(--gold)}
+main{max-width:960px;margin:auto;padding:12px;display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+#left{width:min(100%,480px,calc(100vh - 190px));min-width:290px}#side{flex:1;min-width:290px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border:8px solid var(--wal);border-radius:6px;box-shadow:0 12px 24px #0008;container-type:inline-size}
+.sq{display:flex;align-items:center;justify-content:center;font-size:10.5cqw;line-height:1;cursor:pointer;user-select:none;background:var(--l);aspect-ratio:1;border:0;padding:0;font-family:serif}
+.sq.k{background:var(--d)}.sq.sel,.sq.last{box-shadow:inset 0 0 0 4px var(--gold)}.sq.dot{background-image:radial-gradient(#1d6b4acc 18%,transparent 20%)}.sq.chk{background:#b5463a}
+.w{color:#fffaf0;text-shadow:0 1px #8a7450,0 3px 2px #000a}.b{color:#17100c;text-shadow:0 1px #9a7b62,0 3px 2px #0008}
+.green{--l:#e9e4cf;--d:#3f6b4f}.marble{--l:#e4e4e0;--d:#6d747a}
+.card{background:var(--card);border:1px solid #d4af5a55;border-radius:10px;padding:12px;margin-bottom:10px}
+button,select,input{font:inherit;color:var(--ink);background:var(--wal);border:1px solid var(--gold);border-radius:6px;padding:7px 11px;margin:2px;max-width:100%}
+input[type=checkbox]{accent-color:var(--gold)}input#fen{width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--wal);border-top:2px solid var(--gold)}nav button{flex:1;border:0;padding:14px 0;margin:0;border-radius:0}nav .on{color:var(--gold);font-weight:bold}
+h3{margin:0 0 6px;color:var(--gold)}#bar{height:10px;background:#111;border-radius:5px;overflow:hidden;margin:8px 0}#bar i{display:block;height:100%;width:50%;background:var(--ink);transition:width .4s}
+.clk{display:flex;justify-content:space-between;padding:4px 2px}
+</style></head><body>
+<header>♔ Wasif’s Gambit</header>
+<main><div id="left"><div class="clk" id="top"></div><div id="board"></div><div class="clk" id="bot"></div><div id="bar"><i></i></div></div><div id="side"></div></main>
+<nav></nav>
+
+<script type="text/js-worker" id="eng">
+const V={p:100,n:320,b:330,r:500,q:900,k:0};
+const isW=c=>c!=='.'&&c<'a', own=(c,w)=>c!=='.'&&isW(c)===w;
+const N=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],D=[[1,1],[1,-1],[-1,1],[-1,-1]],S=[[1,0],[-1,0],[0,1],[0,-1]],K=D.concat(S);
+const on=(x,y)=>x>=0&&x<8&&y>=0&&y<8;
+function parse(f){const a=f.trim().split(/\s+/),r=a[0].split('/');if(r.length!==8)throw Error('bad');
+ const b=[];for(const row of r){let n=0;for(const c of row){if(/[1-8]/.test(c)){for(let i=0;i<+c;i++,n++)b.push('.')}else if(/[pnbrqk]/i.test(c)){b.push(c);n++}else throw Error('bad')}if(n!==8)throw Error('bad')}
+ if(b.filter(c=>c==='K').length!==1||b.filter(c=>c==='k').length!==1)throw Error('kings');
+ const s={b,w:a[1]!=='b',c:a[2]||'-',ep:a[3]&&a[3]!=='-'?sqi(a[3]):-1,h:+a[4]||0,n:+a[5]||1};
+ if(attacked(b,b.indexOf(s.w?'k':'K'),s.w))throw Error('illegal');return s}
+const sqi=n=>'abcdefgh'.indexOf(n[0])+(8-n[1])*8, sqn=i=>'abcdefgh'[i%8]+(8-(i>>3));
+function attacked(b,s,byW){const x=s%8,y=s>>3,is=(dx,dy,t)=>on(x+dx,y+dy)&&b[(y+dy)*8+x+dx]===(byW?t.toUpperCase():t);
+ const py=byW?1:-1;if(is(1,py,'p')||is(-1,py,'p'))return true;
+ if(N.some(d=>is(d[0],d[1],'n'))||K.some(d=>is(d[0],d[1],'k')))return true;
+ for(const [ds,t] of [[D,'b'],[S,'r']])for(const [dx,dy] of ds){let i=x+dx,j=y+dy;while(on(i,j)){const c=b[j*8+i];if(c!=='.'){if(isW(c)===byW&&(c.toLowerCase()===t||c.toLowerCase()==='q'))return true;break}i+=dx;j+=dy}}
+ return false}
+function pseudo(s){const {b,w}=s,m=[];
+ for(let f=0;f<64;f++){const c=b[f];if(!own(c,w))continue;const t=c.toLowerCase(),x=f%8,y=f>>3;
+  if(t==='p'){const d=w?-1:1,add=to=>{if(to<8||to>55)for(const p of 'qrbn')m.push({f,t:to,p});else m.push({f,t:to})};
+   const o=f+d*8;if(b[o]==='.'){add(o);if(y===(w?6:1)&&b[o+d*8]==='.')m.push({f,t:o+d*8,dbl:1})}
+   for(const dx of[-1,1])if(on(x+dx,y+d)){const to=o+dx;if(own(b[to],!w))add(to);else if(to===s.ep)m.push({f,t:to,ep:1})}
+   continue}
+  const dirs=t==='n'?N:t==='b'?D:t==='r'?S:K,slide='brq'.includes(t);
+  for(const [dx,dy] of dirs){let i=x+dx,j=y+dy;while(on(i,j)){const to=j*8+i;if(own(b[to],w))break;m.push({f,t:to});if(b[to]!=='.'||!slide)break;i+=dx;j+=dy}}
+  if(t==='k'&&f===(w?60:4)&&!attacked(b,f,!w))for(const [flag,e,path,rk] of [['K',2,[1,2],3],['Q',-2,[-1,-2,-3],-4]])
+   if(s.c.includes(w?flag:flag.toLowerCase())&&b[f+rk]===(w?'R':'r')&&path.every(p=>b[f+p]==='.')&&!attacked(b,f+e/2,!w)&&!attacked(b,f+e,!w))m.push({f,t:f+e,cas:1})}
+ return m}
+function make(s,m){const b=s.b.slice(),c=b[m.f],cap=b[m.t];b[m.t]=m.p?(s.w?m.p.toUpperCase():m.p):c;b[m.f]='.';
+ if(m.ep)b[m.t+(s.w?8:-8)]='.';
+ if(m.cas){const k=m.t>m.f,rf=k?m.f+3:m.f-4,rt=k?m.f+1:m.f-1;b[rt]=b[rf];b[rf]='.'}
+ let cr=s.c;for(const [q,l] of [[60,'KQ'],[4,'kq'],[63,'K'],[56,'Q'],[7,'k'],[0,'q']])if(m.f===q||m.t===q)for(const ch of l)cr=cr.replace(ch,'');
+ return{b,w:!s.w,c:cr||'-',ep:m.dbl?(m.f+m.t)/2:-1,h:c.toLowerCase()==='p'||cap!=='.'?0:s.h+1,n:s.n+(s.w?0:1)}}
+const inCheck=(s,w=s.w)=>attacked(s.b,s.b.indexOf(w?'K':'k'),!w);
+const legal=s=>pseudo(s).filter(m=>!inCheck(make(s,m),s.w));
+function evaluate(s){let v=0,big=0;for(const c of s.b)if(!'.pPkK'.includes(c))big+=V[c.toLowerCase()];
+ for(let i=0;i<64;i++){const c=s.b[i];if(c==='.')continue;const t=c.toLowerCase(),w=isW(c),x=i%8,y=i>>3,r=w?7-y:y,cen=6-Math.abs(x-3.5)-Math.abs(y-3.5);
+  let p=V[t];if(t==='p')p+=r*r*(big<2600?5:1)+(x>2&&x<5?r*5:0);else if(t==='n')p+=cen*8;else if(t==='b')p+=cen*5;else if(t==='q')p+=cen;else if(t==='r')p+=r===6?20:0;else p+=big<2600?cen*10:-r*20+(x<3||x>5?20:0);
+  v+=w?p:-p}
+ return s.w?v:-v}
+let end=0,nodes=0;
+const order=(s,ms)=>ms.sort((a,b)=>score(s,b)-score(s,a)),score=(s,m)=>(s.b[m.t]!=='.'?10*V[s.b[m.t].toLowerCase()]-V[s.b[m.f].toLowerCase()]+1000:0)+(m.p==='q'?900:0);
+function search(s,d,a,b,ply){if(++nodes%1024===0&&Date.now()>end)throw 'time';
+ const chk=inCheck(s);if(chk&&ply<8)d++;
+ if(s.h>=100)return 0;
+ if(d<=0){const sp=evaluate(s);if(sp>=b||ply>12)return sp;a=Math.max(a,sp);
+  for(const m of order(s,pseudo(s).filter(m=>s.b[m.t]!=='.'||m.p))){const n=make(s,m);if(inCheck(n,s.w))continue;const v=-search(n,0,-b,-a,ply+1);if(v>=b)return v;a=Math.max(a,v)}return a}
+ let any=0;for(const m of order(s,pseudo(s))){const n=make(s,m);if(inCheck(n,s.w))continue;any=1;const v=-search(n,d-1,-b,-a,ply+1);if(v>=b)return v;a=Math.max(a,v)}
+ return any?a:chk?-30000+ply:0}
+function analyze(s,depth,ms){end=Date.now()+ms;let res=order(s,legal(s)).map(m=>({m,v:0})),done=0;
+ for(let d=1;d<=depth&&res.length;d++){try{const r=res.map(o=>({m:o.m,v:-search(make(s,o.m),d-1,-1e6,1e6,1)}));res=r.sort((a,b)=>b.v-a.v);done=d}catch(e){if(e!=='time')throw e;break}
+  if(d===1)end=Date.now()+ms}
+ return{res,depth:done}}
+if(typeof window==='undefined'&&typeof self!=='undefined')self.onmessage=e=>{const{id,s,depth,ms}=e.data;self.postMessage({id,...analyze(s,depth,ms)})};
+</script>
+
+<script>
+const src=document.getElementById('eng').textContent;eval.call(window,src+';Object.assign(window,{parse,legal,make,inCheck,attacked,sqn,sqi,isW,V,analyze})');
+let worker;try{worker=new Worker(URL.createObjectURL(new Blob([src])))}catch(e){}
+const jobs={};let jid=0;if(worker)worker.onmessage=e=>{jobs[e.data.id](e.data);delete jobs[e.data.id]};
+const think=(s,depth,ms)=>new Promise(r=>{if(!worker)return setTimeout(()=>r(analyze(s,depth,ms)),50);jobs[++jid]=r;worker.postMessage({id:jid,s,depth,ms})});
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},$=q=>document.querySelector(q);
+let store={name:'Player',rating:800,games:[],solved:0,tries:0,done:{},set:{lvl:1,color:'w',time:'10+0',theme:'walnut',sound:true,hints:true,coach:true,n1:'White',n2:'Black'}};
+try{Object.assign(store,JSON.parse(localStorage.wg||'{}'))}catch(e){}
+const save=()=>{try{localStorage.wg=JSON.stringify(store)}catch(e){}};
+let tab='Home',g=fresh('free'),sel=-1,msg='',gen=0,busy=false;
+function fresh(mode,fen=START){return{mode,fen,st:[parse(fen)],mv:[],san:[],over:'',flip:false,clk:null}}
+const cur=()=>g.st[g.st.length-1];
+const uci=m=>sqn(m.f)+sqn(m.t)+(m.p||'');
+function san(s,m){if(m.cas)return m.t>m.f?'O-O':'O-O-O';const p=s.b[m.f].toUpperCase(),cap=s.b[m.t]!=='.'||m.ep;let r;
+ if(p==='P')r=(cap?sqn(m.f)[0]+'x':'')+sqn(m.t)+(m.p?'='+m.p.toUpperCase():'');
+ else{const o=legal(s).filter(x=>x.t===m.t&&x.f!==m.f&&s.b[x.f]===s.b[m.f]);r=p+(o.length?(o.every(x=>x.f%8!==m.f%8)?sqn(m.f)[0]:o.every(x=>x.f>>3!==m.f>>3)?sqn(m.f)[1]:sqn(m.f)):'')+(cap?'x':'')+sqn(m.t)}
+ const n=make(s,m);return r+(inCheck(n)?(legal(n).length?'+':'#'):'')}
+function coach(s,m){const n=make(s,m),p=s.b[m.f].toLowerCase(),o=[],w=s.w;
+ if(inCheck(n))o.push('It gives check, so the reply is forced.');
+ if(m.cas)o.push('Castling shelters the king and activates a rook.');
+ if(s.b[m.t]!=='.')o.push('It captures material.');
+ const hit=[];n.b.forEach((c,i)=>{if(c!=='.'&&isW(c)!==w&&V[c.toLowerCase()]>V[p]){if(legal({...n,w,ep:-1,b:n.b}).some(a=>a.f===m.t&&a.t===i))hit.push(i)}});
+ if(hit.length>1)o.push('Fork: one piece threatens two bigger targets.');else if(hit.length)o.push('It threatens a more valuable piece on '+sqn(hit[0])+'.');
+ if(attacked(n.b,m.t,!w)&&!attacked(n.b,m.t,w)&&p!=='k')o.push('Careful: the piece on '+sqn(m.t)+' is undefended and attacked.');
+ if([27,28,35,36].includes(m.t))o.push('It claims the centre.');
+ else if('nb'.includes(p)&&(m.f>>3)===(w?7:0))o.push('It develops a minor piece.');
+ return o.join(' ')||'A quiet move. Look at which pieces and squares it improves.'}
+function beep(){if(!store.set.sound)return;try{const a=beep.a||(beep.a=new AudioContext()),o=a.createOscillator(),v=a.createGain();o.frequency.value=220;v.gain.setValueAtTime(.15,a.currentTime);v.gain.exponentialRampToValueAtTime(.001,a.currentTime+.09);o.connect(v).connect(a.destination);o.start();o.stop(a.currentTime+.1)}catch(e){}}
+function result(){const s=cur();if(!legal(s).length)return inCheck(s)?(s.w?'0-1 Checkmate':'1-0 Checkmate'):'½-½ Stalemate';
+ if(s.h>=100)return'½-½ Fifty-move rule';const key=x=>x.b.join('')+x.w+x.c+x.ep;if(g.st.filter(x=>key(x)===key(s)).length>2)return'½-½ Repetition';
+ const r=s.b.filter(c=>!'.kK'.includes(c));if(!r.length||r.length===1&&'nb'.includes(r[0].toLowerCase()))return'½-½ Insufficient material';return''}
+function finish(r){if(g.over)return;g.over=r;msg=r;gen++;busy=false;
+ if(g.mode==='ai'||g.mode==='two'){const sc=r[0]==='½'?.5:(r.startsWith('1-0')===(g.human==='w'))?1:0;
+  if(g.mode==='ai'){const opp=[500,900,1300,1600][g.lvl];store.rating=Math.round(store.rating+32*(sc-1/(1+10**((opp-store.rating)/400))))}
+  store.games.unshift({date:new Date().toLocaleDateString(),mode:g.mode,lvl:g.lvl,r,sc:g.mode==='ai'?sc:null,fen:g.fen,mv:g.mv.map(uci)});store.games=store.games.slice(0,50);delete store.live;save()}
+ render()}
+function play(m){const s=cur();if(g.clk&&!tick())return;g.san.push(san(s,m));g.mv.push(m);g.st.push(make(s,m));if(g.clk&&g.mv.length>1)g.clk[s.w?0:1]+=g.inc;sel=-1;beep();
+ msg=store.set.coach&&(g.mode==='ai'||g.mode==='two')?g.san.at(-1)+': '+coach(s,m):'';
+ if(g.mode==='ai'||g.mode==='two'){live();const r=result();if(r)return finish(r)}
+ render();aiTurn()}
+function live(){store.live={mode:g.mode,lvl:g.lvl,human:g.human,fen:g.fen,mv:g.mv.map(uci),clk:g.clk,inc:g.inc,flip:g.flip};save()}
+const find=(s,u)=>legal(s).find(m=>uci(m)===u);
+async function aiTurn(){if(g.mode!=='ai'||g.over||(cur().w?'w':'b')===g.human)return;busy=true;const my=++gen,l=g.lvl,s=cur();
+ const a=await think(s,[1,2,3,6][l],[300,800,1500,4000][l]);if(my!==gen)return;busy=false;
+ let c=a.res[0];if(l===0&&Math.random()<.6)c=a.res[Math.floor(Math.random()*Math.min(6,a.res.length))];if(l===1&&Math.random()<.2&&a.res[1])c=a.res[1];
+ setTimeout(()=>{if(my===gen)play(c.m)},250)}
+function newGame(mode,resume){gen++;busy=false;const o=resume||store.set;g=fresh(mode,resume?o.fen:START);g.lvl=+o.lvl;
+ g.human=resume?o.human:mode==='two'?'w':o.color==='r'?'wb'[Math.random()*2|0]:o.color;g.flip=resume?o.flip:g.human==='b';
+ const [min,inc]=o.time?o.time.split('+').map(Number):[0,0];g.clk=resume?o.clk:min>0?[min*60,min*60]:null;g.inc=resume?o.inc:inc||0;
+ if(resume)for(const u of o.mv){const s=cur(),m=find(s,u);g.san.push(san(s,m));g.mv.push(m);g.st.push(make(s,m))}
+ g.last=Date.now();sel=-1;msg='';tab='Play';render();aiTurn()}
+function tick(){const now=Date.now(),dt=(now-g.last)/1000;g.last=now;if(!g.clk||tab!=="Play"||g.over||!['ai','two'].includes(g.mode)||!g.mv.length)return true;const i=cur().w?0:1;g.clk[i]-=dt;
+ if(g.clk[i]<=0){g.clk[i]=0;const other=cur().b.some(c=>c!=='.'&&c.toLowerCase()!=='k'&&isW(c)===(i===1));finish(!other?'½-½ Time out, no mating material':i?'1-0 on time':'0-1 on time');return false}return true}
+setInterval(()=>{if(g.clk&&tick())clocks()},200);
+function clocks(){const nm=w=>g.mode==='two'?(w?store.set.n1:store.set.n2):g.mode==='ai'?((w?'w':'b')===g.human?store.name:['Easy','Medium','Hard','Expert'][g.lvl]+' engine'):w?'White':'Black';
+ const row=w=>{const t=g.clk?Math.ceil(g.clk[w?0:1]):null;return`<span>${esc(nm(w))}${cur().w===w&&!g.over?' ●':''}</span><b>${t===null?'':(t/60|0)+':'+String(t%60).padStart(2,'0')}</b>`};
+ $('#top').innerHTML=row(g.flip);$('#bot').innerHTML=row(!g.flip)}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';');
+function ask(q,opts){return new Promise(res=>{const d=document.createElement('dialog');d.textContent=q;d.append(document.createElement('br'));for(const o of opts){const b=document.createElement('button');b.textContent=o;b.onclick=()=>{d.close();d.remove();res(o)};d.append(b)}d.oncancel=()=>{d.remove();res('')};document.body.append(d);d.showModal()})}
+async function tap(i){const s=cur(),c=s.b[i];if(busy||g.over&&g.mode!=='free'||g.mode==='view')return;if(g.mode==='ai'&&(s.w?'w':'b')!==g.human)return;
+ const ms=sel<0?[]:legal(s).filter(m=>m.f===sel&&m.t===i);
+ if(!ms.length){sel=c!=='.'&&isW(c)===s.w?i:-1;return draw()}
+ let m=ms[0];if(m.p){const at=gen,a=await ask('Promote to',['Queen','Rook','Bishop','Knight']);if(!a||at!==gen||s!==cur())return;m=ms.find(x=>x.p===({Queen:'q',Rook:'r',Bishop:'b',Knight:'n'})[a])}
+ if(g.mode==='lesson'){if(uci(m)!==g.line[g.mv.length]){msg='Not the book move. Try again.';sel=-1;return render()}play(m);if(g.mv.length===g.line.length){store.done[g.title]=1;save();msg='Line complete. '+g.note;render()}return}
+ if(g.mode==='puzzle'){if(g.solved)return;store.tries++;const n=make(s,m),ok=g.mate?inCheck(n)&&!legal(n).length:uci(m)===g.sol;
+  if(ok){store.solved++;g.solved=1;play(m);msg='Correct. '+g.why}else{msg=g.mate?'Not mate: the king can still escape, block or capture.':'Not this one. Look for a move that attacks two things or wins time with check.';sel=-1}save();return render()}
+ play(m)}
+function draw(){const s=cur(),B=$('#board'),last=g.mv.at(-1),ms=sel<0||!store.set.hints?[]:legal(s).filter(m=>m.f===sel).map(m=>m.t);B.className=store.set.theme;B.innerHTML='';
+ for(let k=0;k<64;k++){const i=g.flip?63-k:k,c=s.b[i],e=document.createElement('button');e.className='sq'+(((i%8)+(i>>3))%2?' k':'')+(i===sel?' sel':'')+(last&&(last.f===i||last.t===i)?' last':'')+(ms.includes(i)?' dot':'')+(c.toLowerCase()==='k'&&inCheck(s,isW(c))?' chk':'');
+  e.ariaLabel=sqn(i)+' '+c;if(c!=='.')e.innerHTML=`<span class="${isW(c)?'w':'b'}">${G[c.toLowerCase()]}\uFE0E</span>`;e.onclick=()=>tap(i);B.append(e)}}
+const btn=(t,f)=>`<button onclick="${f}">${t}</button>`,card=(h,x)=>`<div class="card"><h3>${h}</h3>${x}</div>`;
+const sel_=(k,label,opts)=>`<label>${label} <select onchange="store.set.${k}=this.value;save();draw()">${opts.map(o=>`<option value="${o[0]}"${String(store.set[k])===String(o[0])?' selected':''}>${o[1]}</option>`).join('')}</select></label><br>`;
+const chk=(k,l)=>`<label><input type="checkbox" ${store.set[k]?'checked':''} onchange="store.set.${k}=this.checked;save();draw()"> ${l}</label> `;
+const OPEN=[
+['Italian Game','e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6','Aim at f7 and prepare d4. Don’t attack before developing.'],
+['Ruy Lopez','e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1','Pressure the knight that guards e5. Bxc6 does not yet win the pawn after a6.'],
+['Sicilian Defence','e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6','Black trades a flank pawn for a centre pawn. Don’t neglect king safety.'],
+['French Defence','e2e4 e7e6 d2d4 d7d5 b1c3 g8f6','Black hits the centre, later with c5. Watch the hemmed-in c8 bishop.'],
+['Caro-Kann Defence','e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5','Solid, and the light bishop gets out before e6.'],
+['Queen’s Gambit','d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5','White offers a wing pawn for the centre. Black should not cling to it if taken.'],
+['King’s Indian Defence','d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6','Let White build a centre, then strike with e5 or c5.'],
+['London System','d2d4 d7d5 c1f4 g8f6 e2e3 c7c5 c2c3','An easy setup. Get the bishop out before e3, and watch b2.'],
+['English Opening','c2c4 e7e5 b1c3 g8f6 g1f3 b8c6','Control d5 from the flank and stay flexible.'],
+['Scotch Game','e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4','Open the centre early. Keep the d4 knight defended.']];
+const PZ=[
+['Back-rank mate','6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',1,'The king is trapped behind its own pawns.','Beginner'],
+['Mate on f7','r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',1,'Queen and bishop both hit f7.','Beginner'],
+['Knight fork','r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1','d5c7','Check and attack on the rook at once.','Beginner'],
+['Skewer','4q3/8/8/4k3/8/8/8/R5K1 w - - 0 1','a1e1','The king must step aside and the queen behind it falls.','Intermediate'],
+['Smothered mate','6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1',1,'The king’s own pieces take every escape square.','Intermediate'],
+['Promote','8/P6k/8/8/8/8/8/6K1 w - - 0 1','a7a8q','A new queen decides the game.','Beginner']];
+const LES={
+'Tactics':{Fork:'One piece attacks two targets. Knights excel at it.',Pin:'A piece cannot move without exposing something bigger. Attack it again.',Skewer:'The bigger piece is in front; when it moves you take the one behind.','Discovered and double attack':'Move one piece to unveil another, so two threats arrive together.','Deflection and decoy':'Drag a defender away, or lure a piece onto a bad square.',Sacrifice:'Give material only when you can name what you get: mate, material or a lasting attack.'},
+'Strategy':{'Centre control':'Pieces in the centre reach more squares.','Pawn structure':'Doubled, isolated and backward pawns are long-term targets.','Piece activity':'Improve your worst piece.','King safety':'Castle early and think before moving the pawns in front of your king.','Weak squares and open files':'Put knights on squares pawns cannot attack, and rooks on open files.',Planning:'Find the weakness, aim your pieces at it, then ask what the opponent wants.'},
+'Endgames':{Opposition:'Kings face each other one square apart; whoever must move gives way.','King and pawn':'Lead with the king, not the pawn.','Rook endings':'Put rooks behind passed pawns. Learn the Lucena and Philidor positions.','Queen endings':'Shelter fr
